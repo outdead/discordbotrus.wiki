@@ -1,0 +1,678 @@
+
+<!DOCTYPE html>
+<html>
+	<head>
+		<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+		<title>discordbotrus: Go Coverage Report</title>
+		<style>
+			body {
+				background: black;
+				color: rgb(80, 80, 80);
+			}
+			body, pre, #legend span {
+				font-family: Menlo, monospace;
+				font-weight: bold;
+			}
+			#topbar {
+				background: black;
+				position: fixed;
+				top: 0; left: 0; right: 0;
+				height: 42px;
+				border-bottom: 1px solid rgb(80, 80, 80);
+			}
+			#content {
+				margin-top: 50px;
+			}
+			#nav, #legend {
+				float: left;
+				margin-left: 10px;
+			}
+			#legend {
+				margin-top: 12px;
+			}
+			#nav {
+				margin-top: 10px;
+			}
+			#legend span {
+				margin: 0 5px;
+			}
+			.cov0 { color: rgb(192, 0, 0) }
+.cov1 { color: rgb(128, 128, 128) }
+.cov2 { color: rgb(116, 140, 131) }
+.cov3 { color: rgb(104, 152, 134) }
+.cov4 { color: rgb(92, 164, 137) }
+.cov5 { color: rgb(80, 176, 140) }
+.cov6 { color: rgb(68, 188, 143) }
+.cov7 { color: rgb(56, 200, 146) }
+.cov8 { color: rgb(44, 212, 149) }
+.cov9 { color: rgb(32, 224, 152) }
+.cov10 { color: rgb(20, 236, 155) }
+
+		</style>
+	</head>
+	<body>
+		<div id="topbar">
+			<div id="nav">
+				<select id="files">
+				
+				<option value="file0">github.com/outdead/discordbotrus/config.go (100.0%)</option>
+				
+				<option value="file1">github.com/outdead/discordbotrus/embed_formatter.go (100.0%)</option>
+				
+				<option value="file2">github.com/outdead/discordbotrus/hook.go (83.6%)</option>
+				
+				<option value="file3">github.com/outdead/discordbotrus/json_formatter.go (87.5%)</option>
+				
+				<option value="file4">github.com/outdead/discordbotrus/levels.go (100.0%)</option>
+				
+				<option value="file5">github.com/outdead/discordbotrus/options.go (100.0%)</option>
+				
+				<option value="file6">github.com/outdead/discordbotrus/text_formatter.go (87.5%)</option>
+				
+				</select>
+			</div>
+			<div id="legend">
+				<span>not tracked</span>
+			
+				<span class="cov0">not covered</span>
+				<span class="cov8">covered</span>
+			
+			</div>
+		</div>
+		<div id="content">
+		
+		<pre class="file" id="file0" style="display: none">package discordbotrus
+
+// Config handles discord bot connection configuration and logrus levels.
+type Config struct {
+        // Disabled can disable hook form configuration file.
+        Disabled bool `json:"disabled" yaml:"disabled"`
+
+        // Token is bot token from discord developers applications.
+        Token string `json:"token" yaml:"token"`
+
+        // ChannelID is id of discord channel to log hooks.
+        ChannelID string `json:"channel_id" yaml:"channel_id"`
+
+        // Format specifies formatter to discord message.
+        // Supported formats: text, json, embed.
+        Format string `json:"format" yaml:"format"`
+
+        // MinLevel is the minimum priority level to enable logging.
+        MinLevel string `json:"min_level" yaml:"min_level"`
+
+        // Levels is a list of levels to enable logging. Intersects with MinLevel.
+        Levels []string `json:"levels" yaml:"levels"`
+}
+
+// NewDefaultConfig returns default configuration for hook.
+func NewDefaultConfig(token string, channelID string) *Config <span class="cov8" title="1">{
+        return &amp;Config{
+                Disabled:  false,
+                Token:     token,
+                ChannelID: channelID,
+                MinLevel:  "info",
+                Format:    EmbedFormatterCode,
+                Levels: []string{
+                        "error",
+                        "warning",
+                        "info",
+                        "trace",
+                },
+        }
+}</span>
+
+// Validate checks config for required fields.
+func (cfg *Config) Validate() error <span class="cov8" title="1">{
+        // Do not validate disabled hook.
+        if cfg.Disabled </span><span class="cov8" title="1">{
+                return nil
+        }</span>
+
+        <span class="cov8" title="1">if cfg.ChannelID == "" </span><span class="cov8" title="1">{
+                return ErrEmptyChannelID
+        }</span>
+
+        <span class="cov8" title="1">return nil</span>
+}
+</pre>
+		
+		<pre class="file" id="file1" style="display: none">package discordbotrus
+
+import (
+        "encoding/json"
+        "fmt"
+        "sort"
+        "strings"
+
+        "github.com/bwmarrin/discordgo"
+        "github.com/sirupsen/logrus"
+)
+
+const (
+        embedMaxFieldCount     = 25
+        embedMaxFieldNameLen   = 256
+        embedMaxFieldValueLen  = 1024
+        embedMaxDescriptionLen = 2048
+)
+
+// EmbedFormatterCode formatter code to identify from config.
+const EmbedFormatterCode = "embed"
+
+// DefaultEmbedFormatter used as default EmbedFormatter.
+var DefaultEmbedFormatter = &amp;EmbedFormatter{
+        Inline:          true,
+        TimestampFormat: DefaultTimeLayout,
+}
+
+// EmbedFormatter formats logs into parsable json.
+type EmbedFormatter struct {
+        // TimestampFormat sets the format used for marshaling timestamps.
+        TimestampFormat string
+
+        // The keys sorting function, when uninitialized it uses sort.Strings.
+        SortingFunc func([]string)
+
+        // Inline causes fields to be displayed one per line
+        // as opposed to being inline.
+        Inline bool
+
+        // DisableTimestamp allows disabling automatic timestamps in output.
+        DisableTimestamp bool
+
+        // The fields are sorted by default for a consistent output. For applications
+        // that log extremely frequently and don't use the JSON formatter this may not
+        // be desired.
+        DisableSorting bool
+}
+
+// Format renders a single log entry.
+func (f *EmbedFormatter) Format(entry *logrus.Entry) ([]byte, error) <span class="cov8" title="1">{
+        return json.Marshal(f.Embed(entry))
+}</span>
+
+// Embed creates discord embed message from logrus entry.
+func (f *EmbedFormatter) Embed(entry *logrus.Entry) *discordgo.MessageEmbed <span class="cov8" title="1">{
+        title := strings.ToUpper(entry.Level.String())
+
+        if !f.DisableTimestamp </span><span class="cov8" title="1">{
+                timestampFormat := f.TimestampFormat
+                if timestampFormat == "" </span><span class="cov8" title="1">{
+                        timestampFormat = DefaultTimeLayout
+                }</span>
+
+                <span class="cov8" title="1">title = entry.Time.Format(timestampFormat) + " " + title</span>
+        }
+
+        // Truncate message if it is too long.
+        <span class="cov8" title="1">if len([]rune(entry.Message)) &gt; embedMaxDescriptionLen </span><span class="cov8" title="1">{
+                entry.Message = string([]rune(entry.Message)[:embedMaxDescriptionLen])
+        }</span>
+
+        <span class="cov8" title="1">keys := make([]string, 0, len(entry.Data))
+        for k := range entry.Data </span><span class="cov8" title="1">{
+                keys = append(keys, k)
+        }</span>
+
+        <span class="cov8" title="1">if !f.DisableSorting </span><span class="cov8" title="1">{
+                if f.SortingFunc == nil </span><span class="cov8" title="1">{
+                        sort.Strings(keys)
+                }</span> else<span class="cov8" title="1"> {
+                        f.SortingFunc(keys)
+                }</span>
+        }
+
+        <span class="cov8" title="1">message := discordgo.MessageEmbed{
+                Title:       title,
+                Color:       LevelColor(entry.Level),
+                Description: entry.Message,
+                Fields:      f.getFields(keys, entry),
+        }
+
+        return &amp;message</span>
+}
+
+func (f *EmbedFormatter) getFields(keys []string, entry *logrus.Entry) []*discordgo.MessageEmbedField <span class="cov8" title="1">{
+        fields := make([]*discordgo.MessageEmbedField, 0, len(keys))
+
+        for i, name := range keys </span><span class="cov8" title="1">{
+                value := entry.Data[name]
+
+                // Ensure that the maximum field number is not exceeded.
+                if i &gt;= embedMaxFieldCount </span><span class="cov8" title="1">{
+                        break</span>
+                }
+
+                // Make value a string.
+                <span class="cov8" title="1">valueStr := fmt.Sprintf("%v", value)
+                if valueStr == "" </span><span class="cov8" title="1">{
+                        // Fix for discordgo bug with empty field value. Discord responses
+                        // `HTTP 400 Bad Request, {"embed": ["fields"]}` and nothing is clear.
+                        // Therefore must skip the value or add a fake value.
+                        continue</span>
+                }
+
+                // Truncate names and values which are too long.
+                <span class="cov8" title="1">if len([]rune(name)) &gt; embedMaxFieldNameLen </span><span class="cov8" title="1">{
+                        name = string([]rune(name)[:embedMaxFieldNameLen])
+                }</span>
+
+                <span class="cov8" title="1">if len([]rune(valueStr)) &gt; embedMaxFieldValueLen </span><span class="cov8" title="1">{
+                        valueStr = string([]rune(valueStr)[:embedMaxFieldValueLen])
+                }</span>
+
+                <span class="cov8" title="1">field := discordgo.MessageEmbedField{
+                        Name:   name,
+                        Value:  valueStr,
+                        Inline: f.Inline,
+                }
+
+                fields = append(fields, &amp;field)</span>
+        }
+
+        <span class="cov8" title="1">return fields</span>
+}
+</pre>
+		
+		<pre class="file" id="file2" style="display: none">package discordbotrus
+
+import (
+        "errors"
+        "fmt"
+
+        "github.com/bwmarrin/discordgo"
+        "github.com/sirupsen/logrus"
+)
+
+const (
+        // DiscordMaxMessageLen max discord message length.
+        DiscordMaxMessageLen = 2000
+
+        // DefaultTimeLayout default time layout to Formatter implementations.
+        DefaultTimeLayout = "2006-01-02 15:04:05"
+)
+
+var (
+        // ErrEmptyToken is returned when discord bot token is empty with enabled hook.
+        ErrEmptyToken = errors.New("discord bot token is empty")
+
+        // ErrEmptyChannelID is returned when discord channel id is empty with enabled hook.
+        ErrEmptyChannelID = errors.New("discord channel id is empty")
+
+        // ErrMessageTooLong is returned when message that has been sent to discord longer
+        // than 2000 characters.
+        ErrMessageTooLong = errors.New("discord message too long")
+)
+
+// Hook implements logrus.Hook and delivers logs to discord channel.
+type Hook struct {
+        config    *Config
+        levels    []logrus.Level
+        session   *discordgo.Session
+        owner     bool
+        formatter logrus.Formatter
+}
+
+// New creates new logrus hook for discord.
+func New(cfg *Config, options ...Option) (*Hook, error) <span class="cov8" title="1">{
+        hook := Hook{
+                config: cfg,
+        }
+
+        for _, option := range options </span><span class="cov8" title="1">{
+                option(&amp;hook)
+        }</span>
+
+        // Allow use hook if it is deactivated. Necessary in order to simplify compatibility.
+        <span class="cov8" title="1">if cfg.Disabled </span><span class="cov8" title="1">{
+                return &amp;hook, nil
+        }</span>
+
+        <span class="cov8" title="1">if err := cfg.Validate(); err != nil </span><span class="cov8" title="1">{
+                return &amp;hook, err
+        }</span>
+
+        <span class="cov8" title="1">if hook.session == nil &amp;&amp; cfg.Token == "" </span><span class="cov8" title="1">{
+                return &amp;hook, ErrEmptyToken
+        }</span>
+
+        // Add missed properties if hook is enabled.
+        <span class="cov8" title="1">if err := hook.setDefaults(); err != nil </span><span class="cov0" title="0">{
+                return &amp;hook, err
+        }</span>
+
+        <span class="cov8" title="1">return &amp;hook, nil</span>
+}
+
+// Fire implements logrus.Hook.
+func (hook *Hook) Fire(entry *logrus.Entry) error <span class="cov8" title="1">{
+        // Do nothing if hook is disabled in config.
+        if hook.config.Disabled </span><span class="cov8" title="1">{
+                return nil
+        }</span>
+
+        <span class="cov8" title="1">if hook.config.Format == EmbedFormatterCode || hook.config.Format == "" </span><span class="cov8" title="1">{
+                embedFormatter, ok := hook.formatter.(*EmbedFormatter)
+                if ok </span><span class="cov8" title="1">{
+                        msg := embedFormatter.Embed(entry)
+
+                        if _, err := hook.session.ChannelMessageSendEmbed(hook.config.ChannelID, msg); err != nil </span><span class="cov0" title="0">{
+                                return fmt.Errorf("discordbotrus: %w", err)
+                        }</span>
+
+                        <span class="cov8" title="1">return nil</span>
+                }
+        }
+
+        <span class="cov8" title="1">raw, err := hook.formatter.Format(entry)
+        if err != nil </span><span class="cov0" title="0">{
+                return fmt.Errorf("discordbotrus: %w", err)
+        }</span>
+
+        <span class="cov8" title="1">if _, err := hook.session.ChannelMessageSend(hook.config.ChannelID, string(raw)); err != nil </span><span class="cov0" title="0">{
+                return fmt.Errorf("discordbotrus: %w", err)
+        }</span>
+
+        <span class="cov8" title="1">return nil</span>
+}
+
+// Levels implements logrus.Hook.
+func (hook *Hook) Levels() []logrus.Level <span class="cov8" title="1">{
+        if hook.levels == nil </span><span class="cov0" title="0">{
+                return logrus.AllLevels
+        }</span>
+
+        <span class="cov8" title="1">return hook.levels</span>
+}
+
+// Close implements io.Closer.
+// Closes connection to discord if hook is owner of it.
+func (hook *Hook) Close() error <span class="cov8" title="1">{
+        // Do nothing if hook is disabled in config.
+        if hook.config.Disabled </span><span class="cov8" title="1">{
+                return nil
+        }</span>
+
+        // Close discord connection only if it was opened during initialization.
+        <span class="cov8" title="1">if hook.owner </span><span class="cov8" title="1">{
+                if err := hook.session.Close(); err != nil </span><span class="cov0" title="0">{
+                        return fmt.Errorf("discordbotrus: %w", err)
+                }</span>
+        }
+
+        <span class="cov8" title="1">return nil</span>
+}
+
+// setDefaults adds missed properties and sets default values to hook.
+func (hook *Hook) setDefaults() error <span class="cov8" title="1">{
+        if hook.levels == nil </span><span class="cov8" title="1">{
+                var err error
+                if hook.levels, err = ParseLevels(hook.config.Levels, hook.config.MinLevel); err != nil </span><span class="cov0" title="0">{
+                        return err
+                }</span>
+        }
+
+        <span class="cov8" title="1">if hook.session == nil </span><span class="cov8" title="1">{
+                session, err := discordgo.New("Bot " + hook.config.Token)
+                if err != nil </span><span class="cov0" title="0">{
+                        return fmt.Errorf("create session: %w", err)
+                }</span>
+
+                <span class="cov8" title="1">if err := session.Open(); err != nil </span><span class="cov0" title="0">{
+                        return fmt.Errorf("open session: %w", err)
+                }</span>
+
+                <span class="cov8" title="1">hook.session = session
+                hook.owner = true</span>
+        }
+
+        <span class="cov8" title="1">if hook.formatter == nil </span><span class="cov8" title="1">{
+                switch hook.config.Format </span>{
+                case TextFormatterCode:<span class="cov8" title="1">
+                        hook.formatter = DefaultTextFormatter</span>
+                case JSONFormatterCode:<span class="cov8" title="1">
+                        hook.formatter = DefaultJSONFormatter</span>
+                case EmbedFormatterCode:<span class="cov8" title="1">
+                        hook.formatter = DefaultEmbedFormatter</span>
+                default:<span class="cov8" title="1">
+                        hook.formatter = DefaultEmbedFormatter</span>
+                }
+        }
+
+        <span class="cov8" title="1">return nil</span>
+}
+</pre>
+		
+		<pre class="file" id="file3" style="display: none">package discordbotrus
+
+import (
+        "fmt"
+
+        "github.com/sirupsen/logrus"
+)
+
+// JSONFormatterCode formatter code to identify from config.
+const JSONFormatterCode = "json"
+
+// DefaultJSONFormatter used as default JSONFormatter.
+var DefaultJSONFormatter = &amp;JSONFormatter{
+        JSONFormatter: logrus.JSONFormatter{
+                TimestampFormat: DefaultTimeLayout,
+        },
+        Quoted: true,
+}
+
+// JSONFormatter formats logs into parsable json.
+type JSONFormatter struct {
+        logrus.JSONFormatter
+
+        // Quoted will quote string to discord tag json.
+        Quoted bool
+}
+
+// Format renders a single log entry.
+func (f *JSONFormatter) Format(entry *logrus.Entry) ([]byte, error) <span class="cov8" title="1">{
+        data, err := f.JSONFormatter.Format(entry)
+        if err != nil </span><span class="cov0" title="0">{
+                return data, fmt.Errorf("discordbotrus: %w", err)
+        }</span>
+
+        <span class="cov8" title="1">if f.Quoted </span><span class="cov8" title="1">{
+                data = []byte("```json\n" + string(data) + "```")
+        }</span>
+
+        <span class="cov8" title="1">if len([]rune(string(data))) &gt; DiscordMaxMessageLen </span><span class="cov8" title="1">{
+                return data, ErrMessageTooLong
+        }</span>
+
+        <span class="cov8" title="1">return data, nil</span>
+}
+</pre>
+		
+		<pre class="file" id="file4" style="display: none">package discordbotrus
+
+import (
+        "fmt"
+
+        "github.com/sirupsen/logrus"
+)
+
+// Colors for log levels.
+const (
+        ColorGreen  = 0x0008000
+        ColorYellow = 0xffaa00
+        ColorRed    = 0xff0000
+)
+
+const levelsCount = 7
+
+// ParseLevels parses logging levels from the config.
+func ParseLevels(lvs []string, minLvl string) ([]logrus.Level, error) <span class="cov8" title="1">{
+        levels := make([]logrus.Level, 0, levelsCount)
+
+        if minLvl == "" </span><span class="cov8" title="1">{
+                all := logrus.AllLevels
+                minLvl = all[len(all)-1].String()
+        }</span>
+
+        <span class="cov8" title="1">minLevel, err := logrus.ParseLevel(minLvl)
+        if err != nil </span><span class="cov8" title="1">{
+                return levels, fmt.Errorf("discordbotrus: %w", err)
+        }</span>
+
+        <span class="cov8" title="1">if len(lvs) != 0 </span><span class="cov8" title="1">{
+                for _, lvl := range lvs </span><span class="cov8" title="1">{
+                        level, err := logrus.ParseLevel(lvl)
+                        if err != nil </span><span class="cov8" title="1">{
+                                return levels, fmt.Errorf("discordbotrus: %w", err)
+                        }</span>
+
+                        <span class="cov8" title="1">if minLevel &gt;= level </span><span class="cov8" title="1">{
+                                levels = append(levels, level)
+                        }</span>
+                }
+
+                <span class="cov8" title="1">return levels, nil</span>
+        }
+
+        <span class="cov8" title="1">for _, level := range logrus.AllLevels </span><span class="cov8" title="1">{
+                if minLevel &gt;= level </span><span class="cov8" title="1">{
+                        levels = append(levels, level)
+                }</span>
+        }
+
+        <span class="cov8" title="1">return levels, nil</span>
+}
+
+// LevelColor returns the respective color for the logrus level.
+func LevelColor(l logrus.Level) int <span class="cov8" title="1">{
+        switch l </span>{
+        case logrus.PanicLevel:<span class="cov8" title="1">
+                return ColorRed</span>
+        case logrus.FatalLevel:<span class="cov8" title="1">
+                return ColorRed</span>
+        case logrus.ErrorLevel:<span class="cov8" title="1">
+                return ColorRed</span>
+        case logrus.WarnLevel:<span class="cov8" title="1">
+                return ColorYellow</span>
+        case logrus.InfoLevel:<span class="cov8" title="1">
+                return ColorGreen</span>
+        case logrus.DebugLevel:<span class="cov8" title="1">
+                return ColorGreen</span>
+        case logrus.TraceLevel:<span class="cov8" title="1">
+                return ColorGreen</span>
+        default:<span class="cov8" title="1">
+                return 0</span>
+        }
+}
+</pre>
+		
+		<pre class="file" id="file5" style="display: none">package discordbotrus
+
+import (
+        "github.com/bwmarrin/discordgo"
+        "github.com/sirupsen/logrus"
+)
+
+// Option can be used to create a customized connection.
+type Option func(client *Hook)
+
+// WithSession sets discordgo session to Hook.
+func WithSession(session *discordgo.Session) Option <span class="cov8" title="1">{
+        return func(hook *Hook) </span><span class="cov8" title="1">{
+                hook.session = session
+        }</span>
+}
+
+// WithFormatter sets custom formatter to Hook.
+func WithFormatter(formatter logrus.Formatter) Option <span class="cov8" title="1">{
+        return func(hook *Hook) </span><span class="cov8" title="1">{
+                hook.formatter = formatter
+        }</span>
+}
+
+// WithLevels sets logrus levels to Hook.
+func WithLevels(levels []logrus.Level) Option <span class="cov8" title="1">{
+        return func(hook *Hook) </span><span class="cov8" title="1">{
+                hook.levels = levels
+        }</span>
+}
+</pre>
+		
+		<pre class="file" id="file6" style="display: none">package discordbotrus
+
+import (
+        "fmt"
+
+        "github.com/sirupsen/logrus"
+)
+
+// TextFormatterCode formatter code to identify from config.
+const TextFormatterCode = "text"
+
+// DefaultTextFormatter used as default TextFormatter.
+var DefaultTextFormatter = &amp;TextFormatter{
+        TextFormatter: logrus.TextFormatter{
+                TimestampFormat:  DefaultTimeLayout,
+                QuoteEmptyFields: true,
+        },
+        Quoted: true,
+}
+
+// TextFormatter formats logs into text.
+type TextFormatter struct {
+        logrus.TextFormatter
+
+        // Quoted will quote string to discord tag text.
+        Quoted bool
+}
+
+// Format renders a single log entry.
+func (f *TextFormatter) Format(entry *logrus.Entry) ([]byte, error) <span class="cov8" title="1">{
+        data, err := f.TextFormatter.Format(entry)
+        if err != nil </span><span class="cov0" title="0">{
+                return data, fmt.Errorf("discordbotrus: %w", err)
+        }</span>
+
+        <span class="cov8" title="1">if f.Quoted </span><span class="cov8" title="1">{
+                data = []byte("```text\n" + string(data) + "```")
+        }</span>
+
+        <span class="cov8" title="1">if len([]rune(string(data))) &gt; DiscordMaxMessageLen </span><span class="cov8" title="1">{
+                return data, ErrMessageTooLong
+        }</span>
+
+        <span class="cov8" title="1">return data, nil</span>
+}
+</pre>
+		
+		</div>
+	</body>
+	<script>
+	(function() {
+		var files = document.getElementById('files');
+		var visible;
+		files.addEventListener('change', onChange, false);
+		function select(part) {
+			if (visible)
+				visible.style.display = 'none';
+			visible = document.getElementById(part);
+			if (!visible)
+				return;
+			files.value = part;
+			visible.style.display = 'block';
+			location.hash = part;
+		}
+		function onChange() {
+			select(files.value);
+			window.scrollTo(0, 0);
+		}
+		if (location.hash != "") {
+			select(location.hash.substr(1));
+		}
+		if (!visible) {
+			select("file0");
+		}
+	})();
+	</script>
+</html>
